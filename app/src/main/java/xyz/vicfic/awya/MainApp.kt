@@ -86,7 +86,10 @@ fun MainApp() {
                 val homeViewModel: HomeViewModel = viewModel(
                     factory = androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(context)
                 )
-                ScannerScreen(bleScannerManager = homeViewModel.bleScannerManager)
+                ScannerScreen(
+                    bleScannerManager = homeViewModel.bleScannerManager,
+                    viewModel = homeViewModel
+                )
             }
             composable(Screen.Dashboard.route) {
                 DashboardScreen(navController)

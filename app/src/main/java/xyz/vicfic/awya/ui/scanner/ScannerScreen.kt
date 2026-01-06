@@ -24,10 +24,15 @@ import androidx.compose.ui.unit.sp
 import xyz.vicfic.awya.ble.BleScannerManager
 import xyz.vicfic.awya.ble.ScannedDevice
 
+import xyz.vicfic.awya.ui.home.HomeViewModel
+import xyz.vicfic.awya.ui.home.SubmissionStatus
+
 @Composable
 fun ScannerScreen(
-    bleScannerManager: BleScannerManager
+    bleScannerManager: BleScannerManager, // Keep for compatibility if used elsewhere, but we prefer viewModel
+    viewModel: HomeViewModel? = null // Optional for now to avoid breaking preview/call sites immediately
 ) {
+    val realScannerManager = viewModel?.bleScannerManager ?: bleScannerManager // Fallback
     val context = LocalContext.current
     val scannedDevices by bleScannerManager.scannedDevices.collectAsState()
     val isScanning by bleScannerManager.isScanning.collectAsState()
@@ -53,10 +58,12 @@ fun ScannerScreen(
             Toast.makeText(context, "Permissions required for BLE scanning", Toast.LENGTH_SHORT).show()
         }
     }
-    
+
     val enableBluetoothLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { /* Handle result if needed */ }
+
+    val submissionStatus = viewModel?.submissionStatus?.collectAsState()?.value ?: SubmissionStatus.IDLE
 
     // Find target device starting with "CSE"
     val targetDevice = scannedDevices.find { device ->
@@ -64,6 +71,13 @@ fun ScannerScreen(
             // Filter non-printable characters before checking prefix
             String(record, Charsets.UTF_8).filter { it in ' '..'~' }.startsWith("CSE")
         } == true
+    }
+    
+    // Auto-trigger submission if device found and idle
+    LaunchedEffect(targetDevice, submissionStatus) {
+        if (targetDevice != null && submissionStatus == SubmissionStatus.IDLE && isScanning) {
+            viewModel?.processScanResult(targetDevice)
+        }
     }
 
     Column(
@@ -146,5 +160,76 @@ fun ScannerScreen(
                 )
             }
         }
+    }
+    
+    // Status Feedback
+    when (submissionStatus) {
+        SubmissionStatus.LOADING -> {
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Submitting...") },
+                text = { 
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text("Marking attendance")
+                    }
+                },
+                confirmButton = {}
+            )
+        }
+        SubmissionStatus.SUCCESS -> {
+            AlertDialog(
+                onDismissRequest = { viewModel?.resetStatus() },
+                title = { Text("Success") },
+                text = { Text("Attendance marked successfully!", color = Color(0xFF43A047)) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel?.resetStatus() }) {
+                        Text("OK")
+                    }
+                }
+            )
+        }
+        SubmissionStatus.ERROR_WRONG_CLASS -> {
+            AlertDialog(
+                onDismissRequest = { viewModel?.resetStatus() },
+                title = { Text("Wrong Class") },
+                text = { Text("You are in the wrong class.", color = Color.Red) },
+                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
+            )
+        }
+        SubmissionStatus.ERROR_INVALID_CODE -> {
+            AlertDialog(
+                onDismissRequest = { viewModel?.resetStatus() },
+                title = { Text("Invalid Code") },
+                text = { Text("The code is invalid or expired.", color = Color.Red) },
+                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
+            )
+        }
+        SubmissionStatus.ERROR_UNAUTHORIZED -> {
+            AlertDialog(
+                onDismissRequest = { viewModel?.resetStatus() },
+                title = { Text("Unauthorized") },
+                text = { Text("Device ID mismatch or not logged in.", color = Color.Red) },
+                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
+            )
+        }
+        SubmissionStatus.ERROR_NETWORK -> {
+            AlertDialog(
+                onDismissRequest = { viewModel?.resetStatus() },
+                title = { Text("Network Error") },
+                text = { Text("Please check your internet connection.", color = Color.Red) },
+                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
+            )
+        }
+        SubmissionStatus.ERROR_UNKNOWN -> {
+             AlertDialog(
+                onDismissRequest = { viewModel?.resetStatus() },
+                title = { Text("Error") },
+                text = { Text("An unknown error occurred.", color = Color.Red) },
+                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
+            )
+        }
+        else -> {}
     }
 }
