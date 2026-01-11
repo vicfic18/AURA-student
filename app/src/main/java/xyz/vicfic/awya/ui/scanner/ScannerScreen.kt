@@ -27,12 +27,16 @@ import xyz.vicfic.awya.ble.ScannedDevice
 import xyz.vicfic.awya.ui.home.HomeViewModel
 import xyz.vicfic.awya.ui.home.SubmissionStatus
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.filled.BluetoothSearching
+
 @Composable
 fun ScannerScreen(
-    bleScannerManager: BleScannerManager, // Keep for compatibility if used elsewhere, but we prefer viewModel
-    viewModel: HomeViewModel? = null // Optional for now to avoid breaking preview/call sites immediately
+    bleScannerManager: BleScannerManager,
+    viewModel: HomeViewModel? = null
 ) {
-    val realScannerManager = viewModel?.bleScannerManager ?: bleScannerManager // Fallback
+    val realScannerManager = viewModel?.bleScannerManager ?: bleScannerManager
     val context = LocalContext.current
     val scannedDevices by bleScannerManager.scannedDevices.collectAsState()
     val isScanning by bleScannerManager.isScanning.collectAsState()
@@ -61,7 +65,7 @@ fun ScannerScreen(
 
     val enableBluetoothLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { /* Handle result if needed */ }
+    ) { }
 
     val submissionStatus = viewModel?.submissionStatus?.collectAsState()?.value ?: SubmissionStatus.IDLE
 
@@ -72,7 +76,7 @@ fun ScannerScreen(
             String(record, Charsets.UTF_8).filter { it in ' '..'~' }.startsWith("CSE")
         } == true
     }
-    
+
     // Auto-trigger submission if device found and idle
     LaunchedEffect(targetDevice, submissionStatus) {
         if (targetDevice != null && submissionStatus == SubmissionStatus.IDLE && isScanning) {
@@ -80,156 +84,191 @@ fun ScannerScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFF5F5F5)) // Light gray background
-            .padding(16.dp)
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
     ) {
-        Text(
-            text = "BLE Scanner",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF333333),
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
         ) {
-            Button(
-                onClick = {
-                    if (isScanning) {
-                        bleScannerManager.stopScan()
+            // Header Section
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = "AURA Attendance System",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                )
+                Text(
+                    text = "Seamless Bluetooth Attendance",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Scanner Controls
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            if (isScanning) {
+                                bleScannerManager.stopScan()
+                            } else {
+                                permissionLauncher.launch(permissionsToRequest.toTypedArray())
+                                val bluetoothManager = context.getSystemService(android.bluetooth.BluetoothManager::class.java)
+                                val bluetoothAdapter = bluetoothManager?.adapter
+                                if (bluetoothAdapter?.isEnabled == false) {
+                                    val enableBtIntent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
+                                    enableBluetoothLauncher.launch(enableBtIntent)
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isScanning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(text = if (isScanning) "Stop Scanning" else "Start Attendance Scan")
+                    }
+                }
+            }
+
+            // Status Display
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (targetDevice != null) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = "Success",
+                                tint = Color(0xFF4CAF50), // Keep specific success green or use custom theme color
+                                modifier = Modifier.size(64.dp)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            val decodedText = String(targetDevice.scanRecord!!, Charsets.UTF_8).filter { it in ' '..'~' }
+                            Text(
+                                text = decodedText,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Text(
+                                text = "Device Found",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else if (isScanning) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(64.dp),
+                                strokeWidth = 6.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Text(
+                                text = "Scanning for Class...",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     } else {
-                        // Check permissions first
-                        // Basic check, in production use state to track status
-                        permissionLauncher.launch(permissionsToRequest.toTypedArray())
-                        
-                        // Also check if BT is enabled
-                        val bluetoothManager = context.getSystemService(android.bluetooth.BluetoothManager::class.java)
-                        val bluetoothAdapter = bluetoothManager?.adapter
-                        if (bluetoothAdapter?.isEnabled == false) {
-                             val enableBtIntent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
-                             enableBluetoothLauncher.launch(enableBtIntent)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Filled.BluetoothSearching,
+                                contentDescription = "Ready",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.size(80.dp)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "Ready to Scan",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Press start to mark attendance",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
                         }
                     }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isScanning) Color(0xFFE53935) else Color(0xFF43A047)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = if (isScanning) "Stop Scan" else "Start Scan")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.Center
-        ) {
-            if (targetDevice != null) {
-                // Show the text content
-                val decodedText = String(targetDevice.scanRecord!!, Charsets.UTF_8).filter { it in ' '..'~' }
-                Text(
-                    text = decodedText,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    color = Color(0xFF00C853), // Green
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            } else if (isScanning) {
-                // Show spinner while scanning and looking
-                CircularProgressIndicator(
-                    modifier = Modifier.size(64.dp),
-                    strokeWidth = 6.dp,
-                    color = Color(0xFF43A047)
-                )
-            } else {
-                Text(
-                    text = "Ready to scan for CSE devices",
-                    color = Color.Gray,
-                    fontSize = 16.sp
-                )
+                }
             }
         }
     }
-    
-    // Status Feedback
-    when (submissionStatus) {
-        SubmissionStatus.LOADING -> {
+
+    // Status Feedback Dialogs
+    if (submissionStatus != SubmissionStatus.IDLE) {
+        val (title, text, confirm) = when (submissionStatus) {
+            SubmissionStatus.LOADING -> Triple("Submitting...", "Marking attendance", null)
+            SubmissionStatus.SUCCESS -> Triple("Success", "Attendance marked successfully!", { viewModel?.resetStatus() ?: Unit })
+            SubmissionStatus.ERROR_WRONG_CLASS -> Triple("Wrong Class", "You are in the wrong class.", { viewModel?.resetStatus() ?: Unit })
+            SubmissionStatus.ERROR_INVALID_CODE -> Triple("Invalid Code", "The code is invalid or expired.", { viewModel?.resetStatus() ?: Unit })
+            SubmissionStatus.ERROR_UNAUTHORIZED -> Triple("Unauthorized", "Device ID mismatch or not logged in.", { viewModel?.resetStatus() ?: Unit })
+            SubmissionStatus.ERROR_NETWORK -> Triple("Network Error", "Please check your internet connection.", { viewModel?.resetStatus() ?: Unit })
+            SubmissionStatus.ERROR_UNKNOWN -> Triple("Error", "An unknown error occurred.", { viewModel?.resetStatus() ?: Unit })
+            else -> Triple("", "", null)
+        }
+
+        if (title.isNotEmpty()) {
             AlertDialog(
-                onDismissRequest = { },
-                title = { Text("Submitting...") },
-                text = { 
+                onDismissRequest = { confirm?.invoke() },
+                title = { Text(title) },
+                text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text("Marking attendance")
+                        if (submissionStatus == SubmissionStatus.LOADING) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            Spacer(modifier = Modifier.width(16.dp))
+                        }
+                        Text(text)
                     }
                 },
-                confirmButton = {}
-            )
-        }
-        SubmissionStatus.SUCCESS -> {
-            AlertDialog(
-                onDismissRequest = { viewModel?.resetStatus() },
-                title = { Text("Success") },
-                text = { Text("Attendance marked successfully!", color = Color(0xFF43A047)) },
                 confirmButton = {
-                    TextButton(onClick = { viewModel?.resetStatus() }) {
-                        Text("OK")
+                    if (confirm != null) {
+                        TextButton(onClick = confirm) { Text("OK") }
                     }
-                }
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        SubmissionStatus.ERROR_WRONG_CLASS -> {
-            AlertDialog(
-                onDismissRequest = { viewModel?.resetStatus() },
-                title = { Text("Wrong Class") },
-                text = { Text("You are in the wrong class.", color = Color.Red) },
-                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
-            )
-        }
-        SubmissionStatus.ERROR_INVALID_CODE -> {
-            AlertDialog(
-                onDismissRequest = { viewModel?.resetStatus() },
-                title = { Text("Invalid Code") },
-                text = { Text("The code is invalid or expired.", color = Color.Red) },
-                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
-            )
-        }
-        SubmissionStatus.ERROR_UNAUTHORIZED -> {
-            AlertDialog(
-                onDismissRequest = { viewModel?.resetStatus() },
-                title = { Text("Unauthorized") },
-                text = { Text("Device ID mismatch or not logged in.", color = Color.Red) },
-                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
-            )
-        }
-        SubmissionStatus.ERROR_NETWORK -> {
-            AlertDialog(
-                onDismissRequest = { viewModel?.resetStatus() },
-                title = { Text("Network Error") },
-                text = { Text("Please check your internet connection.", color = Color.Red) },
-                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
-            )
-        }
-        SubmissionStatus.ERROR_UNKNOWN -> {
-             AlertDialog(
-                onDismissRequest = { viewModel?.resetStatus() },
-                title = { Text("Error") },
-                text = { Text("An unknown error occurred.", color = Color.Red) },
-                confirmButton = { TextButton(onClick = { viewModel?.resetStatus() }) { Text("OK") } }
-            )
-        }
-        else -> {}
     }
 }
